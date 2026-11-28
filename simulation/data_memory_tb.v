@@ -3,8 +3,12 @@
 module data_memory_tb;
 
 reg clk;
+reg reset;
+reg enable;
+
 reg MemRead;
 reg MemWrite;
+
 reg [31:0] Address;
 reg [31:0] WriteData;
 
@@ -15,321 +19,355 @@ integer failed;
 
 // Device under test
 data_memory uut (
-	.clk(clk),
-	.MemRead(MemRead),
-	.MemWrite(MemWrite),
-	.Address(Address),
-	.WriteData(WriteData),
-	.ReadData(ReadData)
+    .clk(clk),
+    .reset(reset),
+    .enable(enable),
+    .MemRead(MemRead),
+    .MemWrite(MemWrite),
+    .Address(Address),
+    .WriteData(WriteData),
+    .ReadData(ReadData)
 );
 
-// Generate a 10 ns clock period.
+// Generate a 10 ns clock period
 always #5 clk = ~clk;
 
-// Compare the memory output against the expected value.
+// Compare memory output against expected value
 task check_read;
-	input [31:0] expected;
-	input [255:0] test_name;
+    input [31:0] expected;
+    input [255:0] test_name;
 
-	begin
-		if (ReadData === expected) begin
-			$display("PASS: %0s | Expected: %h | Actual: %h",
-				test_name, expected, ReadData);
-			passed = passed + 1;
-		end
-		else begin
-			$display("FAIL: %0s | Expected: %h | Actual: %h",
-				test_name, expected, ReadData);
-			failed = failed + 1;
-		end
-	end
+    begin
+        if (ReadData === expected) begin
+            $display("PASS: %0s | Expected: %h | Actual: %h",
+                test_name, expected, ReadData);
+            passed = passed + 1;
+        end
+        else begin
+            $display("FAIL: %0s | Expected: %h | Actual: %h",
+                test_name, expected, ReadData);
+            failed = failed + 1;
+        end
+    end
 endtask
 
-// Write a value to memory on the active clock edge.
+// Write a value to memory on the active clock edge
 task write_memory;
-	input [31:0] address;
-	input [31:0] data;
+    input [31:0] address;
+    input [31:0] data;
 
-	begin
-		@(negedge clk);
+    begin
+        @(negedge clk);
 
-		Address = address;
-		WriteData = data;
-		MemRead = 0;
-		MemWrite = 1;
+        Address = address;
+        WriteData = data;
+        enable = 1'b1;
+        MemRead = 1'b0;
+        MemWrite = 1'b1;
 
-		@(posedge clk);
-		#1;
+        @(posedge clk);
+        #1;
 
-		MemWrite = 0;
-	end
+        MemWrite = 1'b0;
+    end
 endtask
 
-// Read a memory location and verify its contents.
+// Synchronous read: latch on posedge clk, then verify
 task read_memory;
-	input [31:0] address;
-	input [31:0] expected;
-	input [255:0] test_name;
+    input [31:0] address;
+    input [31:0] expected;
+    input [255:0] test_name;
 
-	begin
-		@(negedge clk);
+    begin
+        @(negedge clk);
 
-		Address = address;
-		MemRead = 1;
-		MemWrite = 0;
+        Address = address;
+        enable = 1'b1;
+        MemRead = 1'b1;
+        MemWrite = 1'b0;
 
-		#1;
+        @(posedge clk);
+        #1;
 
-		check_read(expected, test_name);
-	end
+        check_read(expected, test_name);
+    end
 endtask
 
 initial begin
-	$dumpfile("data_memory.vcd");
-	$dumpvars(0, data_memory_tb);
 
-	clk = 0;
-	MemRead = 0;
-	MemWrite = 0;
-	Address = 0;
-	WriteData = 0;
+    $dumpfile("data_memory.vcd");
+    $dumpvars(0, data_memory_tb);
 
-	passed = 0;
-	failed = 0;
+    clk = 0;
+    reset = 0;
+    enable = 0;
 
-	// --------------------------------------------------
-	// TEST GROUP 1: Basic memory operations
-	// --------------------------------------------------
+    MemRead = 0;
+    MemWrite = 0;
 
-	write_memory(32'h00000000, 32'd10);
-	read_memory(32'h00000000, 32'd10,
-		"Write and read address zero");
+    Address = 0;
+    WriteData = 0;
 
-	write_memory(32'h00000004, 32'd25);
-	read_memory(32'h00000004, 32'd25,
-		"Write and read address four");
+    passed = 0;
+    failed = 0;
 
-	write_memory(32'h00000008, 32'd50);
-	read_memory(32'h00000008, 32'd50,
-		"Write and read address eight");
+    // --------------------------------------------------
+    // TEST GROUP 1: Initial reset forces ReadData to 0
+    // --------------------------------------------------
 
-	// --------------------------------------------------
-	// TEST GROUP 2: Independent memory locations
-	// --------------------------------------------------
+    @(negedge clk);
+    reset = 1'b1;
+    enable = 1'b1;
+    MemRead = 1'b1;
 
-	read_memory(32'h00000000, 32'd10,
-		"Verify first location retention");
+    @(posedge clk);
+    #1;
 
-	read_memory(32'h00000004, 32'd25,
-		"Verify second location retention");
+    check_read(32'd0, "Reset forces ReadData to zero");
 
-	read_memory(32'h00000008, 32'd50,
-		"Verify third location retention");
+    reset = 1'b0;
+    MemRead = 1'b0;
 
-	// --------------------------------------------------
-	// TEST GROUP 3: Overwriting existing data
-	// --------------------------------------------------
+    // --------------------------------------------------
+    // TEST GROUP 2: Basic memory operations
+    // --------------------------------------------------
 
-	write_memory(32'h00000000, 32'd100);
-	read_memory(32'h00000000, 32'd100,
-		"Overwrite existing memory data");
+    write_memory(32'h00000000, 32'd10);
+    read_memory(32'h00000000, 32'd10, "Write and read address zero");
 
-	write_memory(32'h00000000, 32'd200);
-	read_memory(32'h00000000, 32'd200,
-		"Repeated memory overwrite");
+    write_memory(32'h00000004, 32'd25);
+    read_memory(32'h00000004, 32'd25, "Write and read address four");
 
-	// --------------------------------------------------
-	// TEST GROUP 4: Boundary data values
-	// --------------------------------------------------
+    write_memory(32'h00000008, 32'd50);
+    read_memory(32'h00000008, 32'd50, "Write and read address eight");
 
-	write_memory(32'h00000010, 32'h00000000);
-	read_memory(32'h00000010, 32'h00000000,
-		"Minimum unsigned data");
+    // --------------------------------------------------
+    // TEST GROUP 3: Independent memory locations
+    // --------------------------------------------------
 
-	write_memory(32'h00000014, 32'hFFFFFFFF);
-	read_memory(32'h00000014, 32'hFFFFFFFF,
-		"Maximum unsigned data");
+    read_memory(32'h00000000, 32'd10, "Verify first location retention");
+    read_memory(32'h00000004, 32'd25, "Verify second location retention");
+    read_memory(32'h00000008, 32'd50, "Verify third location retention");
 
-	write_memory(32'h00000018, 32'h7FFFFFFF);
-	read_memory(32'h00000018, 32'h7FFFFFFF,
-		"Maximum signed positive data");
+    // --------------------------------------------------
+    // TEST GROUP 4: Overwriting existing data
+    // --------------------------------------------------
 
-	write_memory(32'h0000001C, 32'h80000000);
-	read_memory(32'h0000001C, 32'h80000000,
-		"Minimum signed negative data");
+    write_memory(32'h00000000, 32'd100);
+    read_memory(32'h00000000, 32'd100, "Overwrite existing memory data");
 
-	write_memory(32'h00000020, 32'hAAAAAAAA);
-	read_memory(32'h00000020, 32'hAAAAAAAA,
-		"Alternating bit pattern A");
+    write_memory(32'h00000000, 32'd200);
+    read_memory(32'h00000000, 32'd200, "Repeated memory overwrite");
 
-	write_memory(32'h00000024, 32'h55555555);
-	read_memory(32'h00000024, 32'h55555555,
-		"Alternating bit pattern B");
+    // --------------------------------------------------
+    // TEST GROUP 5: Boundary data values
+    // --------------------------------------------------
 
-	// --------------------------------------------------
-	// TEST GROUP 5: Write enable disabled
-	// --------------------------------------------------
+    write_memory(32'h00000010, 32'h00000000);
+    read_memory(32'h00000010, 32'h00000000, "Minimum unsigned data");
 
-	// Attempt to modify an existing location with
-	// memory writes disabled.
-	@(negedge clk);
+    write_memory(32'h00000014, 32'hFFFFFFFF);
+    read_memory(32'h00000014, 32'hFFFFFFFF, "Maximum unsigned data");
 
-	Address = 32'h00000004;
-	WriteData = 32'hFFFFFFFF;
-	MemRead = 0;
-	MemWrite = 0;
+    write_memory(32'h00000018, 32'h7FFFFFFF);
+    read_memory(32'h00000018, 32'h7FFFFFFF, "Maximum signed positive data");
 
-	@(posedge clk);
-	#1;
+    write_memory(32'h0000001C, 32'h80000000);
+    read_memory(32'h0000001C, 32'h80000000, "Minimum signed negative data");
 
-	read_memory(32'h00000004, 32'd25,
-		"Disabled write preserves existing data");
+    write_memory(32'h00000020, 32'hAAAAAAAA);
+    read_memory(32'h00000020, 32'hAAAAAAAA, "Alternating bit pattern A");
 
-	// --------------------------------------------------
-	// TEST GROUP 6: Read enable disabled
-	// --------------------------------------------------
+    write_memory(32'h00000024, 32'h55555555);
+    read_memory(32'h00000024, 32'h55555555, "Alternating bit pattern B");
 
-	@(negedge clk);
+    // --------------------------------------------------
+    // TEST GROUP 6: Enable disabled during write
+    // --------------------------------------------------
 
-	Address = 32'h00000004;
-	MemRead = 0;
-	MemWrite = 0;
+    @(negedge clk);
+    Address = 32'h00000004;
+    WriteData = 32'hFFFFFFFF;
+    enable = 1'b0;
+    MemRead = 1'b0;
+    MemWrite = 1'b1;
 
-	#1;
+    @(posedge clk);
+    #1;
+    MemWrite = 1'b0;
 
-	check_read(32'd0, "Disabled memory read");
+    read_memory(32'h00000004, 32'd25, "Disabled enable prevents memory write");
 
-	// --------------------------------------------------
-	// TEST GROUP 7: Write with read disabled
-	// --------------------------------------------------
+    // --------------------------------------------------
+    // TEST GROUP 7: MemWrite disabled
+    // --------------------------------------------------
 
-	write_memory(32'h00000028, 32'd750);
+    @(negedge clk);
+    Address = 32'h00000004;
+    WriteData = 32'hFFFFFFFF;
+    enable = 1'b1;
+    MemRead = 1'b0;
+    MemWrite = 1'b0;
 
-	// Confirm that the write was successful after
-	// re-enabling the read control.
-	read_memory(32'h00000028, 32'd750,
-		"Write operation with read disabled");
+    @(posedge clk);
+    #1;
 
-	// --------------------------------------------------
-	// TEST GROUP 8: Consecutive memory accesses
-	// --------------------------------------------------
+    read_memory(32'h00000004, 32'd25, "Disabled MemWrite preserves existing data");
 
-	write_memory(32'h0000002C, 32'd111);
-	write_memory(32'h00000030, 32'd222);
-	write_memory(32'h00000034, 32'd333);
+    // --------------------------------------------------
+    // TEST GROUP 8: Enable disabled during read
+    // --------------------------------------------------
 
-	read_memory(32'h0000002C, 32'd111,
-		"First consecutive memory write");
+    @(negedge clk);
+    Address = 32'h00000004;
+    enable = 1'b0;
+    MemRead = 1'b1;
+    MemWrite = 1'b0;
 
-	read_memory(32'h00000030, 32'd222,
-		"Second consecutive memory write");
+    @(posedge clk);
+    #1;
 
-	read_memory(32'h00000034, 32'd333,
-		"Third consecutive memory write");
+    check_read(32'd0, "Disabled enable returns zero");
 
-	// --------------------------------------------------
-	// TEST GROUP 9: Simultaneous read and write
-	// --------------------------------------------------
+    // --------------------------------------------------
+    // TEST GROUP 9: MemRead disabled
+    // --------------------------------------------------
 
-	// The following test observes the output when both
-	// controls are asserted. The expected result depends
-	// on the memory implementation's read-during-write
-	// semantics, so it is informational rather than
-	// included in the PASS/FAIL count.
+    @(negedge clk);
+    Address = 32'h00000004;
+    enable = 1'b1;
+    MemRead = 1'b0;
+    MemWrite = 1'b0;
 
-	@(negedge clk);
+    @(posedge clk);
+    #1;
 
-	Address = 32'h00000000;
-	WriteData = 32'd999;
-	MemRead = 1;
-	MemWrite = 1;
+    check_read(32'd0, "Disabled MemRead returns zero");
 
-	@(posedge clk);
-	#1;
+    // --------------------------------------------------
+    // TEST GROUP 10: Write with read disabled
+    // --------------------------------------------------
 
-	$display("INFO: Simultaneous read/write | ReadData: %h",
-		ReadData);
+    write_memory(32'h00000028, 32'd750);
+    read_memory(32'h00000028, 32'd750, "Write operation with read disabled");
 
-	MemWrite = 0;
+    // --------------------------------------------------
+    // TEST GROUP 11: Consecutive memory accesses
+    // --------------------------------------------------
 
-	// Verify the final stored value.
-	read_memory(32'h00000000, 32'd999,
-		"Final value after simultaneous read/write");
+    write_memory(32'h0000002C, 32'd111);
+    write_memory(32'h00000030, 32'd222);
+    write_memory(32'h00000034, 32'd333);
 
-	// --------------------------------------------------
-	// TEST GROUP 10: Unaligned address behaviour
-	// --------------------------------------------------
+    read_memory(32'h0000002C, 32'd111, "First consecutive memory write");
+    read_memory(32'h00000030, 32'd222, "Second consecutive memory write");
+    read_memory(32'h00000034, 32'd333, "Third consecutive memory write");
 
-	// Unaligned accesses are implementation-dependent.
-	// Observe their behaviour without assuming that
-	// addresses are rounded or rejected.
+    // --------------------------------------------------
+    // TEST GROUP 12: Simultaneous read and write (read-before-write)
+    // --------------------------------------------------
 
-	@(negedge clk);
+    @(negedge clk);
+    Address = 32'h00000000;
+    WriteData = 32'd999;
+    enable = 1'b1;
+    MemRead = 1'b1;
+    MemWrite = 1'b1;
 
-	Address = 32'h00000001;
-	MemRead = 1;
-	MemWrite = 0;
+    @(posedge clk);
+    #1;
 
-	#1;
+    // Synchronous M10K RAM outputs old data (200) on the write edge
+    check_read(32'd200, "Simultaneous read and write returns old data");
 
-	$display("INFO: Unaligned address 0x00000001 | Data: %h",
-		ReadData);
+    MemWrite = 1'b0;
+    read_memory(32'h00000000, 32'd999, "Verify simultaneous write result");
 
-	Address = 32'h00000002;
-	#1;
+    // --------------------------------------------------
+    // TEST GROUP 13: Word addressing
+    // --------------------------------------------------
 
-	$display("INFO: Unaligned address 0x00000002 | Data: %h",
-		ReadData);
+    write_memory(32'h00000040, 32'd1234);
 
-	Address = 32'h00000003;
-	#1;
+    read_memory(32'h00000040, 32'd1234, "Aligned word address");
+    read_memory(32'h00000041, 32'd1234, "Unaligned address ending in 01");
+    read_memory(32'h00000042, 32'd1234, "Unaligned address ending in 10");
+    read_memory(32'h00000043, 32'd1234, "Unaligned address ending in 11");
 
-	$display("INFO: Unaligned address 0x00000003 | Data: %h",
-		ReadData);
+    // --------------------------------------------------
+    // TEST GROUP 14: Upper address bits ignored
+    // --------------------------------------------------
 
-	// --------------------------------------------------
-	// TEST GROUP 11: Out-of-range address behaviour
-	// --------------------------------------------------
+    read_memory(32'h00000040, 32'd1234, "Original memory address");
+    read_memory(32'h00010040, 32'd1234, "Upper address bits ignored");
+    read_memory(32'h12340040, 32'd1234, "Large upper address bits ignored");
 
-	// These addresses must be adjusted to match the
-	// actual memory depth and address decoding.
+    // --------------------------------------------------
+    // TEST GROUP 15: Memory boundary addresses
+    // --------------------------------------------------
 
-	Address = 32'h00000400;
-	#1;
+    write_memory(32'h00000000, 32'd1111);
+    read_memory(32'h00000000, 32'd1111, "First valid memory location");
 
-	$display("INFO: Out-of-range address 0x00000400 | Data: %h",
-		ReadData);
+    write_memory(32'h000027FC, 32'd2222);
+    read_memory(32'h000027FC, 32'd2222, "Last valid memory location");
 
-	Address = 32'hFFFFFFFF;
-	#1;
+    // --------------------------------------------------
+    // TEST GROUP 16: Out-of-range memory addresses
+    // --------------------------------------------------
 
-	$display("INFO: Maximum unsigned address | Data: %h",
-		ReadData);
+    read_memory(32'h00002800, 32'd0, "First out-of-range memory address");
+    read_memory(32'h00002804, 32'd0, "Second out-of-range memory address");
+    read_memory(32'hFFFFFFFF, 32'd0, "Maximum unsigned address returns zero");
 
-	// --------------------------------------------------
-	// FINAL RESULTS
-	// --------------------------------------------------
+    write_memory(32'h00002800, 32'hFFFFFFFF);
+    read_memory(32'h00002800, 32'd0, "Out-of-range write is ignored");
 
-	$display("");
-	$display("========================================");
-	$display("          DATA MEMORY TEST RESULTS");
-	$display("========================================");
+    // --------------------------------------------------
+    // TEST GROUP 17: Reset output gating & write priority
+    // --------------------------------------------------
 
-	$display("Total tests : %0d", passed + failed);
-	$display("Passed      : %0d", passed);
-	$display("Failed      : %0d", failed);
+    @(negedge clk);
+    reset = 1'b1;
+    enable = 1'b1;
+    MemRead = 1'b1;
+    MemWrite = 1'b1;
+    Address = 32'h00000000;
+    WriteData = 32'hFFFFFFFF;
 
-	$display("========================================");
+    @(posedge clk);
+    #1;
 
-	if (failed == 0)
-		$display("ALL DATA MEMORY TESTS PASSED!");
-	else
-		$display("DATA MEMORY TESTS FAILED!");
+    check_read(32'd0, "Reset forces ReadData to zero during operation");
 
-	$display("========================================");
+    reset = 1'b0;
+    MemWrite = 1'b0;
 
-	$finish;
+    // M10K RAM preserves contents; reset blocked the overwrite
+    read_memory(32'h00000000, 32'd1111, "Reset takes priority over memory write");
+
+    // --------------------------------------------------
+    // FINAL RESULTS
+    // --------------------------------------------------
+
+    $display("");
+    $display("========================================");
+    $display("          DATA MEMORY TEST RESULTS");
+    $display("========================================");
+    $display("Total tests : %0d", passed + failed);
+    $display("Passed      : %0d", passed);
+    $display("Failed      : %0d", failed);
+    $display("========================================");
+
+    if (failed == 0)
+        $display("ALL DATA MEMORY TESTS PASSED!");
+    else
+        $display("DATA MEMORY TESTS FAILED!");
+
+    $display("========================================");
+
+    $finish;
+
 end
-
 
 endmodule

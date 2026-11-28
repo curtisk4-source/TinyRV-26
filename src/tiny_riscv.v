@@ -1,7 +1,51 @@
 module tiny_riscv (
 	input wire clk,
-	input wire reset
+	input wire reset,
+
+	input wire enable,
+	input wire load_pc,
+	input wire [31:0] start_pc,
+
+	output wire done,
+	output wire [31:0] result
 );
+
+	// ==========================================
+	// HALT CONTROL
+	// ==========================================
+
+	reg halted;
+
+	wire cpu_active;
+
+	assign cpu_active = enable && !halted;
+
+	assign done = halted;
+
+	// ==========================================
+	// LOAD STALL CONTROL (1-CYCLE SYNC DMEM)
+	// ==========================================
+
+	reg load_wait;
+	wire load_stall;
+
+	assign load_stall = cpu_active && MemRead && !load_wait;
+
+	always @(posedge clk) begin
+		if (reset || load_pc)
+			load_wait <= 1'b0;
+		else if (load_stall)
+			load_wait <= 1'b1;
+		else if (cpu_active)
+			load_wait <= 1'b0;
+	end
+
+	// ==========================================
+	// PROGRAM RESULT
+	// ==========================================
+
+	wire [31:0] reg_a0;
+	assign result = reg_a0;
 
 	// ==========================================
 	// PROGRAM COUNTER
@@ -13,6 +57,17 @@ module tiny_riscv (
 
 	assign pc_plus4 = pc + 32'd4;
 
+	program_counter PC (
+		.clk(clk),
+		.reset(reset),
+		.enable(cpu_active && !load_stall),
+		.load_pc(load_pc),
+		.start_pc(start_pc),
+
+		.next_pc(next_pc),
+		.pc(pc)
+	);
+
 	// ==========================================
 	// INSTRUCTION MEMORY
 	// ==========================================
@@ -23,6 +78,26 @@ module tiny_riscv (
 		.pc(pc),
 		.instruction(instruction)
 	);
+
+	// ==========================================
+	// HALT INSTRUCTION DETECTION
+	// ==========================================
+
+	// EBREAK = 32'h00100073
+
+	wire halt_instruction;
+
+	assign halt_instruction = (instruction == 32'h00100073);
+
+	always @(posedge clk) begin
+
+		if (reset)
+			halted <= 1'b0;
+
+		else if (cpu_active && halt_instruction)
+			halted <= 1'b1;
+
+	end
 
 	// ==========================================
 	// INSTRUCTION DECODER
@@ -42,7 +117,6 @@ module tiny_riscv (
 	assign funct3 = instruction[14:12];
 	assign funct7 = instruction[31:25];
 
-	// Register file uses 4-bit addresses.
 	wire [4:0] rd;
 	wire [4:0] rs1;
 	wire [4:0] rs2;
@@ -93,6 +167,8 @@ module tiny_riscv (
 
 	register_file RF (
 		.clk(clk),
+		.reset(reset),
+		.enable(cpu_active),
 
 		.rs1(rs1),
 		.rs2(rs2),
@@ -100,10 +176,11 @@ module tiny_riscv (
 		.rd(rd),
 		.write_data(writeback_data),
 
-		.reg_write(RegWrite),
+		.reg_write(RegWrite && cpu_active && !load_stall),
 
 		.read_data1(reg_data1),
-		.read_data2(reg_data2)
+		.read_data2(reg_data2),
+		.read_a0(reg_a0)
 	);
 
 	// ==========================================
@@ -125,15 +202,11 @@ module tiny_riscv (
 	wire [31:0] alu_input_a;
 	wire [31:0] alu_input_b;
 
-	// AUIPC uses PC as its first ALU input.
-	// LUI uses zero as its first ALU input.
-
 	assign alu_input_a =
 		(opcode == 7'b0010111) ? pc :
 		(opcode == 7'b0110111) ? 32'b0 :
 		reg_data1;
 
-	// Select register data or immediate.
 	assign alu_input_b =
 		(ALUSrc) ? immediate : reg_data2;
 
@@ -161,9 +234,11 @@ module tiny_riscv (
 
 	data_memory DMEM (
 		.clk(clk),
+		.reset(reset),
+		.enable(cpu_active),
 
-		.MemRead(MemRead),
-		.MemWrite(MemWrite),
+		.MemRead(MemRead && cpu_active),
+		.MemWrite(MemWrite && cpu_active),
 
 		.Address(alu_result),
 		.WriteData(reg_data2),
@@ -183,19 +258,15 @@ module tiny_riscv (
 
 		case (opcode)
 
-			// Load instructions
 			7'b0000011:
 				writeback_select = 2'b01;
 
-			// JAL
 			7'b1101111:
 				writeback_select = 2'b10;
 
-			// LUI
 			7'b0110111:
 				writeback_select = 2'b11;
 
-			// All other supported instructions
 			default:
 				writeback_select = 2'b00;
 
@@ -234,18 +305,6 @@ module tiny_riscv (
 		.Zero(zero),
 
 		.NextPC(next_pc)
-	);
-
-	// ==========================================
-	// PROGRAM COUNTER UPDATE
-	// ==========================================
-
-	program_counter PC (
-		.clk(clk),
-		.reset(reset),
-
-		.next_pc(next_pc),
-		.pc(pc)
 	);
 
 endmodule

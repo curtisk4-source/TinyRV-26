@@ -1,46 +1,43 @@
 module data_memory (
-	input wire clk,
-	input wire MemRead,
-	input wire MemWrite,
+    input wire clk,
+    input wire reset,
+    input wire enable,
 
-	input wire [31:0] Address,
-	input wire [31:0] WriteData,
+    input wire MemRead,
+    input wire MemWrite,
 
-	output reg [31:0] ReadData
+    input wire [31:0] Address,
+    input wire [31:0] WriteData,
+
+    output wire [31:0] ReadData
 );
 
-	reg [31:0] memory [0:255];
+    // 2560 words x 32 bits -> Cyclone V M10K block RAM
+    (* ramstyle = "M10K" *)
+    reg [31:0] memory [0:2559];
 
-	wire [7:0] word_address;
+    wire [11:0] word_address  = Address[13:2];
+    wire        address_valid = (word_address < 12'd2560);
+    wire        we            = !reset && enable && address_valid && MemWrite;
 
-	integer i;
+    reg [31:0] ram_q;
+    reg        read_valid;
 
-	assign word_address = Address[9:2];
+    // Pure synchronous single-port RAM template for M10K inference
+    always @(posedge clk) begin
+        if (we)
+            memory[word_address] <= WriteData;
+        ram_q <= memory[word_address];
+    end
 
-	// Initialize data memory
-	initial begin
-		for (i = 0; i < 256; i = i + 1)
-			memory[i] = 32'b0;
-	end
+    // Track whether the read was valid on that clock edge
+    always @(posedge clk) begin
+        if (reset || !enable)
+            read_valid <= 1'b0;
+        else
+            read_valid <= address_valid && MemRead;
+    end
 
-	// Write operation
-	always @(posedge clk) begin
-		if (MemWrite) begin
-
-			$display("MEM WRITE: Address=%h Data=%0d Index=%0d",
-				Address, WriteData, word_address);
-
-			memory[word_address] <= WriteData;
-
-		end
-	end
-
-	// Read operation
-	always @(*) begin
-		if (MemRead)
-			ReadData = memory[word_address];
-		else
-			ReadData = 32'b0;
-	end
+    assign ReadData = read_valid ? ram_q : 32'b0;
 
 endmodule
