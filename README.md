@@ -1,9 +1,9 @@
 TinyRV-26 Instruction Set Architecture & Hardware Implementation
 ==========================================================================
 
-- Author : Kevin (ECE 287)
+- Author : Kevin Curtis
 - Date   : December 1, 2026
-- Target : Terasic DE1-SoC FPGA (Intel Cyclone V `5CSEMA5F31C6`)
+- Target : DE1-SoC FPGA (Intel Cyclone V `5CSEMA5F31C6`)
 
 TinyRV-26 is a custom 26-instruction subset of the 32-bit RISC-V base integer ISA (`RV32I`), designed and implemented in synthesizable Verilog HDL for bare-metal C execution and FPGA hardware demonstration. Rather than implementing hardware multiplication (`MUL`), sub-word byte/half-word loads/stores, Control/Status Registers (CSRs), or multiple conditional branch comparators, TinyRV-26 focuses on a clean, single-cycle-core Harvard microarchitecture with a 1-cycle synchronous M10K data-memory load stall, an `EBREAK`-based hardware halt controller, and an on-board DE1-SoC switch/7-segment user interface.
 
