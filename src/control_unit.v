@@ -35,13 +35,13 @@ module control_unit (
 	always @(*) begin
 	
 		// Default values
-		RegWrite	= 0;
+		RegWrite		= 0;
 		ALUSrc		= 0;
-		MemWrite	= 0;
+		MemWrite		= 0;
 		MemRead		= 0;
-		MemToReg	= 0;
+		MemToReg		= 0;
 		Branch		= 0;
-		Jump		= 0;
+		Jump			= 0;
 		ALUControl	= ALU_ADD;
 		ImmSrc		= IMM_I;
 		

@@ -29,6 +29,7 @@ module tiny_riscv (
 	reg load_wait;
 	wire load_stall;
 
+	wire MemRead;
 	assign load_stall = cpu_active && MemRead && !load_wait;
 
 	always @(posedge clk) begin
@@ -132,7 +133,6 @@ module tiny_riscv (
 	wire RegWrite;
 	wire ALUSrc;
 	wire MemWrite;
-	wire MemRead;
 	wire MemToReg;
 	wire Branch;
 	wire Jump;

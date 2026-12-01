@@ -1,4 +1,3 @@
-
 module register_file (
     input wire clk,
     input wire reset,

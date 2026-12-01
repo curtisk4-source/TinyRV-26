@@ -58,7 +58,7 @@ task test_s_type;
 	begin
 		instruction = {
 			imm[11:5],
-			12'b0,
+			13'b0,
 			imm[4:0],
 			7'b0
 		};
@@ -88,7 +88,7 @@ task test_b_type;
 		imm_sel = 3'b010;
 		#1;
 
-		check_immediate({{19{imm[12]}}, imm}, test_name);
+		check_immediate({{19{imm[12]}}, imm[12:1], 1'b0}, test_name);
 	end
 endtask
 
@@ -123,7 +123,7 @@ task test_j_type;
 		imm_sel = 3'b100;
 		#1;
 
-		check_immediate({{11{imm[20]}}, imm}, test_name);
+		check_immediate({{11{imm[20]}}, imm[20:1], 1'b0}, test_name);
 	end
 endtask
 
@@ -259,7 +259,7 @@ initial begin
 
 	imm_sel = 3'b100;
 	#1;
-	check_immediate(32'h000FF7FE,
+	check_immediate(32'h00000FFE,
 		"Selection change to J-type");
 
 	// --------------------------------------------------

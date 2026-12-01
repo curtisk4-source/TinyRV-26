@@ -1,4 +1,3 @@
-
 module alu (
 	input wire [31:0] input_a,
 	input wire [31:0] input_b,
