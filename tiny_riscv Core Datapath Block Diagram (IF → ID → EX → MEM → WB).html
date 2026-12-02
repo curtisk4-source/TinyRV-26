@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>tiny_riscv Block Diagram</title>
+  <style>
+    html, body, #container { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #ffffff; }
+    #container svg { width: 100% !important; height: 100% !important; max-width: none !important; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
+</head>
+<body>
+  <div id="container">
+    <pre class="mermaid">
+      %% Paste your flowchart LR code here
+    </pre>
+  </div>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: false });
+    await mermaid.run();
+    svgPanZoom('#container svg', {
+      zoomEnabled: true,
+      controlIconsEnabled: false,
+      fit: true,
+      center: true,
+      minZoom: 0.2,
+      maxZoom: 10
+    });
+  </script>
+</body>
+</html>
