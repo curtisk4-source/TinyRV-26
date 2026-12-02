@@ -176,7 +176,7 @@ initial begin
     // --------------------------------------------------
     // TEST GROUP 4: Register boundary addresses
     // --------------------------------------------------
-
+	 
     write_register(5'd31, 32'hFFFFFFFF);
 
     rs1 = 5'd31;

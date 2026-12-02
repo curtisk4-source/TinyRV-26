@@ -239,11 +239,11 @@ module fpga (
 	// DISPLAY OUTPUTS
 	// ==========================================
 
-	seven_seg_decoder DEC0 (.value(display_data[3:0]),   .segments(HEX0));
-	seven_seg_decoder DEC1 (.value(display_data[7:4]),   .segments(HEX1));
-	seven_seg_decoder DEC2 (.value(display_data[11:8]),  .segments(HEX2));
-	seven_seg_decoder DEC3 (.value(display_data[15:12]), .segments(HEX3));
-	seven_seg_decoder DEC4 (.value(display_data[19:16]), .segments(HEX4));
-	seven_seg_decoder DEC5 (.value(display_data[23:20]), .segments(HEX5));
+	seven_segment_decoder DEC0 (.value(display_data[3:0]),   .segments(HEX0));
+	seven_segment_decoder DEC1 (.value(display_data[7:4]),   .segments(HEX1));
+	seven_segment_decoder DEC2 (.value(display_data[11:8]),  .segments(HEX2));
+	seven_segment_decoder DEC3 (.value(display_data[15:12]), .segments(HEX3));
+	seven_segment_decoder DEC4 (.value(display_data[19:16]), .segments(HEX4));
+	seven_segment_decoder DEC5 (.value(display_data[23:20]), .segments(HEX5));
 
 endmodule
