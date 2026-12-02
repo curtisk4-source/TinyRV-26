@@ -154,7 +154,16 @@ flowchart LR
 
     const container = document.getElementById('container');
     try {
-      mermaid.initialize({ startOnLoad: false, securityLevel: 'loose' });
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'loose',
+        flowchart: {
+          curve: 'step',
+          nodeSpacing: 30,
+          rankSpacing: 60
+        }
+      });
+      
       const { svg } = await mermaid.render('tiny-riscv-svg', diagram);
       container.innerHTML = svg;
 
