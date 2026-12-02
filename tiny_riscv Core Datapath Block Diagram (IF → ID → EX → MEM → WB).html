@@ -10,19 +10,25 @@
       margin: 0;
       overflow: hidden;
       background: #ffffff;
+      font-family: system-ui, -apple-system, sans-serif;
     }
     #container svg {
       width: 100% !important;
       height: 100% !important;
       max-width: none !important;
     }
+    #error-box {
+      padding: 20px;
+      color: #b91c1c;
+      white-space: pre-wrap;
+    }
   </style>
-  <script src="[https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js](https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js)"></script>
+  <script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
 </head>
 <body>
   <div id="container"></div>
   <script type="module">
-    import mermaid from '[https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs](https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs)';
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
 
     const diagram = `
 flowchart LR
@@ -146,21 +152,31 @@ flowchart LR
     WB -->|"writeback_data"| RF
 `;
 
-    mermaid.initialize({ startOnLoad: false, securityLevel: 'loose' });
-    const { svg } = await mermaid.render('tiny-riscv-svg', diagram);
     const container = document.getElementById('container');
-    container.innerHTML = svg;
+    try {
+      mermaid.initialize({ startOnLoad: false, securityLevel: 'loose' });
+      const { svg } = await mermaid.render('tiny-riscv-svg', diagram);
+      container.innerHTML = svg;
 
-    const svgEl = container.querySelector('svg');
-    svgEl.removeAttribute('style');
-    svgPanZoom(svgEl, {
-      zoomEnabled: true,
-      controlIconsEnabled: false,
-      fit: true,
-      center: true,
-      minZoom: 0.2,
-      maxZoom: 10
-    });
+      const svgEl = container.querySelector('svg');
+      svgEl.removeAttribute('style');
+      svgEl.setAttribute('width', '100%');
+      svgEl.setAttribute('height', '100%');
+
+      if (window.svgPanZoom) {
+        window.svgPanZoom(svgEl, {
+          zoomEnabled: true,
+          controlIconsEnabled: false,
+          fit: true,
+          center: true,
+          minZoom: 0.2,
+          maxZoom: 10
+        });
+      }
+    } catch (err) {
+      container.innerHTML = '<div id="error-box">Render error: ' + err.message + '</div>';
+      console.error(err);
+    }
   </script>
 </body>
 </html>
