@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>tiny_riscv_onfpga_tb Testbench Block Diagram</title>
+  <style>
+    html, body, #container {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #ffffff;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #container svg {
+      width: 100% !important;
+      height: 100% !important;
+      max-width: none !important;
+    }
+    #error-box {
+      padding: 20px;
+      color: #b91c1c;
+      white-space: pre-wrap;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
+</head>
+<body>
+  <div id="container"></div>
+  <script>
+    const diagram = `
+flowchart LR
+    %% Clock & Waveform Dump
+    subgraph CLK_SYS["Clock & Waveform"]
+        direction TB
+        CLKGEN["Clock Generator<br/>50 MHz (#10 toggle)"]
+        VCD["VCD Dump<br/>tiny_riscv.vcd"]
+    end
+
+    %% Main Test Sequencer
+    subgraph MAIN_SEQ["Main Test Sequencer (initial)"]
+        direction TB
+        INIT["Init & Global Reset<br/>3 posedge clk cycles"]
+        MEMDBG["IMEM Pre-Check<br/>Read DUT.IMEM.memory"]
+        SUITE["Program Suite (0..9)<br/>10 Tests + Expected Results"]
+        SUMMARY["Final Test Summary<br/>PASS/FAIL Totals & $finish"]
+    end
+
+    %% run_program Task State Flow
+    subgraph TASK_FSM["Task: run_program(program_number, expected_result)"]
+        direction TB
+        T_RST["1. Reset CPU<br/>reset=1, enable=0, load_pc=0<br/>start_pc = prog * 0x1000 (3 cyc)"]
+        T_LOAD["2. Load Start PC<br/>reset=0, load_pc=1 (1 cyc)<br/>Check DUT.pc == start_pc"]
+        T_RUN["3. Execute Loop<br/>load_pc=0, enable=1<br/>Loop until done==1 or MAX_CYCLES (10000)"]
+        T_VER["4. Halt Persistence & Verify<br/>Hold enable=1 (3 cyc) -> Freeze Check<br/>Compare result vs expected_result"]
+    end
+
+    %% DUT Instance
+    subgraph DUT_MOD["DUT: tiny_riscv"]
+        direction TB
+        DUT_CORE["tiny_riscv Core<br/>Fetch / Decode / Exec / Mem / WB"]
+        DUT_PROBES["Hierarchical White-Box Probes<br/>DUT.pc, DUT.instruction,<br/>DUT.alu_result, DUT.load_wait,<br/>DUT.IMEM.memory"]
+    end
+
+    %% Scoreboard & Console Output
+    subgraph TELEMETRY["Scoreboard & Diagnostics"]
+        direction TB
+        SCORE["Scoreboard Counters<br/>total_pass, total_fail, cycle_count"]
+        LOG["Console Logger ($display)<br/>First 10 Trace Cycles, EBREAK, Timeouts"]
+    end
+
+    %% --- Clock & Dump Connections ---
+    CLKGEN -->|"clk (50 MHz)"| DUT_CORE
+    CLKGEN -.->|"sync edges"| TASK_FSM
+
+    %% --- Main Sequencer Flow ---
+    INIT --> MEMDBG
+    MEMDBG --> SUITE
+    SUITE -->|"call task (x10)"| T_RST
+    T_VER -->|"next program"| SUITE
+    SUITE -->|"all 10 complete"| SUMMARY
+
+    %% --- Task Internal Execution Flow ---
+    T_RST --> T_LOAD
+    T_LOAD --> T_RUN
+    T_RUN -->|"done == 1 or timeout"| T_VER
+
+    %% --- Stimulus to DUT ---
+    INIT -->|"reset"| DUT_CORE
+    T_RST -->|"reset, start_pc"| DUT_CORE
+    T_LOAD -->|"load_pc"| DUT_CORE
+    T_RUN -->|"enable"| DUT_CORE
+    T_VER -->|"enable (3 cyc hold -> 0)"| DUT_CORE
+
+    %% --- DUT Outputs & White-Box Probes ---
+    DUT_CORE -.->|"done"| T_RST
+    DUT_CORE -.->|"done"| T_LOAD
+    DUT_CORE -.->|"done"| T_RUN
+    DUT_CORE -.->|"done, result [31:0]"| T_VER
+
+    DUT_PROBES -.->|"IMEM words"| MEMDBG
+    DUT_PROBES -.->|"DUT.pc"| T_LOAD
+    DUT_PROBES -.->|"pc, inst, alu, load_wait"| T_RUN
+    DUT_PROBES -.->|"halted PC check"| T_VER
+
+    %% --- Telemetry & Scoreboard ---
+    T_RUN -.->|"trace & EBREAK"| LOG
+    T_VER -.->|"PASS / FAIL / TIMEOUT"| LOG
+    T_VER -->|"increment pass/fail"| SCORE
+    SCORE -.->|"totals"| SUMMARY
+`;
+
+    (async () => {
+      const container = document.getElementById('container');
+      try {
+        mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: 'loose',
+          flowchart: {
+            curve: 'step',
+            nodeSpacing: 35,
+            rankSpacing: 70
+          }
+        });
+        const { svg } = await mermaid.render('tiny-riscv-tb-svg', diagram);
+        container.innerHTML = svg;
+
+        const svgEl = container.querySelector('svg');
+        svgEl.removeAttribute('style');
+        svgEl.setAttribute('width', '100%');
+        svgEl.setAttribute('height', '100%');
+
+        if (window.svgPanZoom) {
+          svgPanZoom(svgEl, {
+            zoomEnabled: true,
+            controlIconsEnabled: false,
+            fit: true,
+            center: true,
+            minZoom: 0.2,
+            maxZoom: 10
+          });
+        }
+      } catch (err) {
+        container.innerHTML = '<div id="error-box">Render error: ' + err.message + '</div>';
+      }
+    })();
+  </script>
+</body>
+</html>
