@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>tiny_riscv_onfpga_tb Testbench Block Diagram</title>
+  <title>fpga Top-Level Block Diagram</title>
   <style>
     html, body, #container {
       width: 100%;
@@ -31,84 +31,83 @@
   <script>
     const diagram = `
 flowchart LR
-    %% Clock & Waveform Dump
-    subgraph CLK_SYS["Clock & Waveform"]
+    %% FPGA Board Inputs
+    subgraph BOARD_IN["FPGA Board Inputs"]
         direction TB
-        CLKGEN["Clock Generator<br/>50 MHz (#10 toggle)"]
-        VCD["VCD Dump<br/>tiny_riscv.vcd"]
+        CLK50(["CLOCK_50"])
+        KEY0(["KEY[0] (Reset)"])
+        KEY1(["KEY[1] (Start)"])
+        SW(["SW[3:0] (Program 0..9)"])
     end
 
-    %% Main Test Sequencer
-    subgraph MAIN_SEQ["Main Test Sequencer (initial)"]
+    %% Input Conditioning & Edge Detection
+    subgraph INPUT_COND["Input Conditioning"]
         direction TB
-        INIT["Init & Global Reset<br/>3 posedge clk cycles"]
-        MEMDBG["IMEM Pre-Check<br/>Read DUT.IMEM.memory"]
-        SUITE["Program Suite (0..9)<br/>10 Tests + Expected Results"]
-        SUMMARY["Final Test Summary<br/>PASS/FAIL Totals & $finish"]
+        INV["Active-Low Inverters<br/>reset = ~KEY[0]<br/>key_start_raw = ~KEY[1]"]
+        START_DB["Debouncer (START_DB)<br/>DEBOUNCE_CYCLES = 500,000"]
+        EDGE_DET["Rising-Edge Detector<br/>key_start && !start_previous"]
     end
 
-    %% run_program Task State Flow
-    subgraph TASK_FSM["Task: run_program(program_number, expected_result)"]
+    %% Main Controller FSM
+    subgraph CTRL_FSM["Program Controller"]
         direction TB
-        T_RST["1. Reset CPU<br/>reset=1, enable=0, load_pc=0<br/>start_pc = prog * 0x1000 (3 cyc)"]
-        T_LOAD["2. Load Start PC<br/>reset=0, load_pc=1 (1 cyc)<br/>Check DUT.pc == start_pc"]
-        T_RUN["3. Execute Loop<br/>load_pc=0, enable=1<br/>Loop until done==1 or MAX_CYCLES (10000)"]
-        T_VER["4. Halt Persistence & Verify<br/>Hold enable=1 (3 cyc) -> Freeze Check<br/>Compare result vs expected_result"]
+        FSM["Main Controller FSM<br/>IDLE -> LOAD -> RUN -> DONE"]
+        PROG_REG["Program & PC Registers<br/>program_number [3:0]<br/>start_pc = {16'b0, SW[3:0], 12'b0}"]
     end
 
-    %% DUT Instance
-    subgraph DUT_MOD["DUT: tiny_riscv"]
+    %% RISC-V Core
+    subgraph CPU_SUB["Processor Core"]
         direction TB
-        DUT_CORE["tiny_riscv Core<br/>Fetch / Decode / Exec / Mem / WB"]
-        DUT_PROBES["Hierarchical White-Box Probes<br/>DUT.pc, DUT.instruction,<br/>DUT.alu_result, DUT.load_wait,<br/>DUT.IMEM.memory"]
+        CPU["tiny_riscv (CPU)<br/>32-bit RISC-V Core"]
     end
 
-    %% Scoreboard & Console Output
-    subgraph TELEMETRY["Scoreboard & Diagnostics"]
+    %% Result Memory & Display Mux
+    subgraph RES_MEM["Result Storage & Selection"]
         direction TB
-        SCORE["Scoreboard Counters<br/>total_pass, total_fail, cycle_count"]
-        LOG["Console Logger ($display)<br/>First 10 Trace Cycles, EBREAK, Timeouts"]
+        RES_ARR["Result Memory<br/>results[0:9] (10 x 32-bit)"]
+        DISP_MUX["Display Selector<br/>display_data = results[program_number]"]
     end
 
-    %% --- Clock & Dump Connections ---
-    CLKGEN -->|"clk (50 MHz)"| DUT_CORE
-    CLKGEN -.->|"sync edges"| TASK_FSM
+    %% 7-Segment Display Outputs
+    subgraph HEX_OUT["7-Segment Display Outputs"]
+        direction TB
+        DEC["DEC0 .. DEC5<br/>seven_segment_decoder (x6)<br/>Nibbles [3:0] .. [23:20]"]
+        HEX(["HEX0 .. HEX5 [6:0]"])
+    end
 
-    %% --- Main Sequencer Flow ---
-    INIT --> MEMDBG
-    MEMDBG --> SUITE
-    SUITE -->|"call task (x10)"| T_RST
-    T_VER -->|"next program"| SUITE
-    SUITE -->|"all 10 complete"| SUMMARY
+    %% --- Clock & Reset Distribution ---
+    CLK50 -->|"clk"| START_DB
+    CLK50 -->|"clk"| EDGE_DET
+    CLK50 -->|"clk"| FSM
+    CLK50 -->|"clk"| CPU
+    KEY0 --> INV
+    INV -.->|"reset"| START_DB
+    INV -.->|"reset"| EDGE_DET
+    INV -.->|"reset"| FSM
+    INV -.->|"reset"| RES_ARR
 
-    %% --- Task Internal Execution Flow ---
-    T_RST --> T_LOAD
-    T_LOAD --> T_RUN
-    T_RUN -->|"done == 1 or timeout"| T_VER
+    %% --- Start Button Path ---
+    KEY1 --> INV
+    INV -->|"key_start_raw"| START_DB
+    START_DB -->|"key_start"| EDGE_DET
+    EDGE_DET -.->|"start_pressed"| FSM
 
-    %% --- Stimulus to DUT ---
-    INIT -->|"reset"| DUT_CORE
-    T_RST -->|"reset, start_pc"| DUT_CORE
-    T_LOAD -->|"load_pc"| DUT_CORE
-    T_RUN -->|"enable"| DUT_CORE
-    T_VER -->|"enable (3 cyc hold -> 0)"| DUT_CORE
+    %% --- Program Selection & FSM Control ---
+    SW -->|"SW[3:0] <= 9"| FSM
+    SW -->|"SW[3:0]"| PROG_REG
+    FSM -.->|"latch on start"| PROG_REG
+    PROG_REG -->|"start_pc [31:0]"| CPU
+    FSM -.->|"cpu_reset, cpu_enable, cpu_load_pc"| CPU
+    CPU -.->|"cpu_done"| FSM
 
-    %% --- DUT Outputs & White-Box Probes ---
-    DUT_CORE -.->|"done"| T_RST
-    DUT_CORE -.->|"done"| T_LOAD
-    DUT_CORE -.->|"done"| T_RUN
-    DUT_CORE -.->|"done, result [31:0]"| T_VER
-
-    DUT_PROBES -.->|"IMEM words"| MEMDBG
-    DUT_PROBES -.->|"DUT.pc"| T_LOAD
-    DUT_PROBES -.->|"pc, inst, alu, load_wait"| T_RUN
-    DUT_PROBES -.->|"halted PC check"| T_VER
-
-    %% --- Telemetry & Scoreboard ---
-    T_RUN -.->|"trace & EBREAK"| LOG
-    T_VER -.->|"PASS / FAIL / TIMEOUT"| LOG
-    T_VER -->|"increment pass/fail"| SCORE
-    SCORE -.->|"totals"| SUMMARY
+    %% --- Result Capture & Display Datapath ---
+    CPU -->|"cpu_result [31:0]"| RES_ARR
+    FSM -.->|"write on cpu_done"| RES_ARR
+    PROG_REG -->|"write index"| RES_ARR
+    PROG_REG -->|"read index"| DISP_MUX
+    RES_ARR -->|"results[0:9]"| DISP_MUX
+    DISP_MUX -->|"display_data [23:0]"| DEC
+    DEC -->|"7-seg encoding"| HEX
 `;
 
     (async () => {
@@ -123,7 +122,7 @@ flowchart LR
             rankSpacing: 70
           }
         });
-        const { svg } = await mermaid.render('tiny-riscv-tb-svg', diagram);
+        const { svg } = await mermaid.render('fpga-top-svg', diagram);
         container.innerHTML = svg;
 
         const svgEl = container.querySelector('svg');
