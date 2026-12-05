@@ -466,4 +466,4 @@ tiny_riscv/
    ```bash
    ./run_tests.sh
    ```
-   All 10 test suites (9 module-level testbenches plus the 10-program end-to-end CPU testbench) pass (`Suites Passed : 10`, `Suites Failed : 0`), confirming 100% instruction coverage across all 26 implemented instructions prior to Quartus Prime synthesis for the DE1-SoC.
+   All 10 test suites (9 module-level testbenches plus the 11-program end-to-end CPU testbench) pass (`Suites Passed : 10`, `Suites Failed : 0`), confirming 100% instruction coverage across all 26 implemented instructions prior to Quartus Prime synthesis for the DE1-SoC.
